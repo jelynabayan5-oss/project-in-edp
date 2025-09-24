@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flappy Pencil</title>
+    <style>
+        body {
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background-color: #f8f8f8;
+            background-image:
+                linear-gradient(90deg, transparent 79px, #abced4 79px, #abced4 81px, transparent 81px),
+                linear-gradient(#eee .1em, transparent .1em);
+            background-size: 100% 1.2em;
+            font-family: 'Courier New', Courier, monospace;
+            color: #4a4a4a;
+            text-align: center;
+            overflow: hidden;
+        }
+
+        h1 {
+            margin: 10px;
+            font-size: 2.5rem;
+            text-transform: uppercase;
+            font-weight: 900; /* Made the font bolder */
+            letter-spacing: 2px;
+            /* RGB Gradient Effect */
+            background: linear-gradient(45deg, #ff0000, #ff7300, #ffc400, #4cff00, #00ffae, #0077ff, #7700ff, #ff00ff);
+            background-size: 400% 400%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: rgb-cycle 15s ease infinite;
+        }
+
+        @keyframes rgb-cycle {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        #startScreen, #gameContainer {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        #gameContainer {
+            position: relative;
+        }
+
+        #gameCanvas {
+            background-color: #ffffff;
+            border: 2px solid #333;
+            border-radius: 20px; /* Added border-radius */
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            touch-action: none;
+            cursor: pointer;
+            position: relative;
+            z-index: 1;
+        }
+
+        #info {
+            margin-top: 10px;
+            font-size: 1.2rem;
+            color: #555;
+        }
+
+        button {
+            margin-top: 20px;
+            padding: 10px 25px;
+            border: none;
+            background-color: #2196f3;
+            color: white;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            transition: background-color 0.3s ease, transform 0.1s ease;
+        }
+
+        button:hover {
+            background-color: #1976d2;
+        }
+
+        button:active {
+            transform: translateY(2px);
+        }
+
+        #gameOverOverlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            text-align: center;
+            color: #333;
+            font-size: 2rem;
+            z-index: 2000;
+        }
+
+        #gameOverOverlay p {
+            margin: 10px;
+        }
+
+        .avatar-selection {
+            margin: 20px 0;
+        }
+
+        .avatar-selection h3 {
+            margin: 10px 0;
+            font-size: 1.1rem;
+        }
+
+        .avatar-options {
+            display: flex;
+            gap: 15px;
+        }
+
+        .avatar-option {
+            width: 60px;
+            height: 30px;
+            border: 2px solid transparent;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+
+        .avatar-option:hover {
+            transform: scale(1.1);
+        }
+
+        .avatar-option.selected {
+            border-color: #2196f3;
+            box-shadow: 0 0 5px #2196f3;
+        }
+    </style>
+</head>
+<body>
+    <h1>Flappy Pencil ✏️</h1>
+    
+    <div id="startScreen">
+        <div class="avatar-selection">
+            <h3>Choose your avatar:</h3>
+            <div class="avatar-options">
+                <img src="/picture/pencil1.png" 
+                     class="avatar-option" 
+                     data-avatar="pencil"
+                     onclick="changePencilAvatar('pencil', this)">
+                <img src="/picture/pencil2.png" 
+                     class="avatar-option"
+                     data-avatar="crayon"
+                     onclick="changePencilAvatar('crayon', this)">
+                <img src="/picture/pencil3.png" 
+                     class="avatar-option"
+                     data-avatar="mechanical"
+                     onclick="changePencilAvatar('mechanical', this)">
+                <img src="/picture/pencil4.png" 
+                     class="avatar-option"
+                     data-avatar="pen"
+                     onclick="changePencilAvatar('pen', this)">
+            </div>
+        </div>
+        <button onclick="startGame()">Start Game</button>
+    </div>
+
+    <div id="gameContainer" style="display: none;">
+        <canvas id="gameCanvas" width="700" height="600"></canvas>
+        <div id="info">Click or tap to flap!</div>
+    </div>
+
+    <div id="gameOverOverlay" style="display: none;">
+        <p>Game Over!</p>
+        <p id="finalScore"></p>
+        <button onclick="restartGame()">Play Again</button>
+        <button onclick="backToStartScreen()">Change Pencil</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const startScreen = document.getElementById("startScreen");
+        const gameContainer = document.getElementById("gameContainer");
+        const gameOverOverlay = document.getElementById("gameOverOverlay");
+        const finalScoreText = document.getElementById("finalScore");
+
+        // --- Game Constants ---
+        const GAME_SPEED = 2;
+        const PIPE_WIDTH = 50;
+        const PIPE_GAP = 200;
+        const GRAVITY = 0.3;
+        const JUMP_FORCE = -5;
+        const WEATHER_DURATION = 15000;
+        const WEATHER_TRANSITION_DELAY = 5000;
+        const WEATHER_START_DELAY = 5000;
+        const FLAP_DURATION = 100;
+
+        // --- Game State Variables ---
+        let pencil;
+        let pipes = [];
+        let score;
+        let gameOver;
+        let pencilImage, pipeImage;
+        let imagesLoaded = 0;
+        let weatherTimerId;
+        let currentWeather;
+        let weatherParticles = [];
+        let isFlapping = false;
+        let flappingTimer;
+
+        const WEATHER_TYPES = ['rainy', 'snowy', 'stormy', 'lavaRain'];
+
+        // --- Object Configuration ---
+        const PENCIL_CONFIG = { x: 50, y: canvas.height / 2, width: 80, height: 40 };
+        const IMAGE_SOURCES = {
+            pipe: '/picture/image1.png'
+        };
+        const PENCIL_AVATAR_SOURCES = {
+            'pencil': '/picture/pencil1.png',
+            'crayon': '/picture/pencil2.png',
+            'mechanical': '/picture/pencil3.png',
+            'pen': '/picture/pencil4.png'
+        };
+        let selectedAvatar = 'pencil';
+
+        // --- Game Initialization ---
+        function init() {
+            // Reset game state
+            pencil = {
+                x: PENCIL_CONFIG.x,
+                y: PENCIL_CONFIG.y,
+                width: PENCIL_CONFIG.width,
+                height: PENCIL_CONFIG.height,
+                dy: 0,
+            };
+            pipes = [];
+            score = 0;
+            gameOver = false;
+            gameOverOverlay.style.display = 'none';
+
+            pipes.push(createPipe());
+
+            clearTimeout(weatherTimerId);
+            
+            weatherParticles = [];
+            currentWeather = 'clear'; 
+            
+            weatherTimerId = setTimeout(startWeatherCycle, WEATHER_START_DELAY);
+
+            // Set the initial avatar
+            pencilImage.src = PENCIL_AVATAR_SOURCES[selectedAvatar];
+        }
+        
+        function startWeatherCycle() {
+            const newWeather = WEATHER_TYPES[Math.floor(Math.random() * WEATHER_TYPES.length)];
+            currentWeather = newWeather;
+            createWeatherParticles();
+
+            weatherTimerId = setTimeout(() => {
+                weatherParticles = [];
+                currentWeather = 'clear';
+                weatherTimerId = setTimeout(startWeatherCycle, WEATHER_TRANSITION_DELAY);
+            }, WEATHER_DURATION);
+        }
+
+        function changePencilAvatar(avatarName, element) {
+            selectedAvatar = avatarName;
+            
+            document.querySelectorAll('.avatar-option').forEach(img => {
+                img.classList.remove('selected');
+            });
+            element.classList.add('selected');
+        }
+
+        function startGame() {
+            startScreen.style.display = 'none';
+            gameContainer.style.display = 'flex';
+            
+            init();
+            update();
+        }
+
+        function loadImages() {
+            pencilImage = new Image();
+            pencilImage.onload = () => { imagesLoaded++; checkImagesLoaded(); };
+            pencilImage.src = PENCIL_AVATAR_SOURCES[selectedAvatar];
+
+            pipeImage = new Image();
+            pipeImage.onload = () => { imagesLoaded++; checkImagesLoaded(); };
+            pipeImage.src = IMAGE_SOURCES.pipe;
+        }
+
+        function checkImagesLoaded() {
+            if (imagesLoaded === Object.keys(IMAGE_SOURCES).length + 1) {
+                // All images are loaded, now just set the initial avatar state on the UI
+                 document.querySelector(`.avatar-option[data-avatar='${selectedAvatar}']`).classList.add('selected');
+            }
+        }
+        
+        // --- Weather Functions ---
+        function createWeatherParticles() {
+            switch (currentWeather) {
+                case 'rainy':
+                    for (let i = 0; i < 150; i++) {
+                        weatherParticles.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, speed: 5 + Math.random() * 5, length: 10 + Math.random() * 10 });
+                    }
+                    break;
+                case 'snowy':
+                    for (let i = 0; i < 100; i++) {
+                        weatherParticles.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, speed: 1 + Math.random() * 2, size: 2 + Math.random() * 2, opacity: 0.5 + Math.random() * 0.5 });
+                    }
+                    break;
+                case 'stormy':
+                    for (let i = 0; i < 200; i++) {
+                        weatherParticles.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, speed: 10 + Math.random() * 10, length: 15 + Math.random() * 15 });
+                    }
+                    break;
+                case 'lavaRain':
+                    for (let i = 0; i < 75; i++) {
+                        weatherParticles.push({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, speed: 8 + Math.random() * 7, size: 3 + Math.random() * 3 });
+                    }
+                    break;
+                }
+        }
+
+        function updateWeatherParticles() {
+            weatherParticles.forEach(particle => {
+                switch (currentWeather) {
+                    case 'rainy':
+                        particle.y += particle.speed;
+                        if (particle.y > canvas.height) {
+                            particle.y = 0;
+                            particle.x = Math.random() * canvas.width;
+                        }
+                        break;
+                    case 'snowy':
+                        particle.y += particle.speed;
+                        particle.x += Math.sin(particle.y * 0.01) * 0.5;
+                        if (particle.y > canvas.height) {
+                            particle.y = 0;
+                            particle.x = Math.random() * canvas.width;
+                        }
+                        break;
+                    case 'stormy':
+                        particle.y += particle.speed;
+                        if (particle.y > canvas.height) {
+                            particle.y = 0;
+                            particle.x = Math.random() * canvas.width;
+                        }
+                        break;
+                    case 'lavaRain':
+                        particle.y += particle.speed;
+                        if (particle.y > canvas.height) {
+                            particle.y = 0;
+                            particle.x = Math.random() * canvas.width;
+                        }
+                        break;
+                }
+            });
+        }
+        
+        function drawWeather() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            switch (currentWeather) {
+                case 'rainy':
+                    ctx.fillStyle = 'rgba(220, 230, 240, 0.4)';
+                    break;
+                case 'snowy':
+                    ctx.fillStyle = 'rgba(230, 240, 255, 0.4)';
+                    break;
+                case 'stormy':
+                    ctx.fillStyle = 'rgba(50, 50, 50, 0.4)';
+                    break;
+                case 'lavaRain':
+                    ctx.fillStyle = 'rgba(100, 40, 0, 0.4)';
+                    break;
+                case 'clear':
+                default:
+                    return; 
+            }
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            switch (currentWeather) {
+                case 'rainy':
+                    ctx.strokeStyle = 'rgba(173, 216, 230, 0.7)';
+                    ctx.lineWidth = 1;
+                    weatherParticles.forEach(particle => {
+                        ctx.beginPath();
+                        ctx.moveTo(particle.x, particle.y);
+                        ctx.lineTo(particle.x, particle.y + particle.length);
+                        ctx.stroke();
+                    });
+                    break;
+                case 'snowy':
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+                    weatherParticles.forEach(particle => {
+                        ctx.beginPath();
+                        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                    break;
+                case 'stormy':
+                    ctx.strokeStyle = 'rgba(173, 216, 230, 0.8)';
+                    ctx.lineWidth = 1.5;
+                    weatherParticles.forEach(particle => {
+                        ctx.beginPath();
+                        ctx.moveTo(particle.x, particle.y);
+                        ctx.lineTo(particle.x, particle.y + particle.length);
+                        ctx.stroke();
+                    });
+                    break;
+                case 'lavaRain':
+                    weatherParticles.forEach(particle => {
+                        let gradient = ctx.createRadialGradient(particle.x, particle.y, 0, particle.x, particle.y, particle.size);
+                        gradient.addColorStop(0, 'rgba(255, 128, 0, 0.9)');
+                        gradient.addColorStop(0.5, 'rgba(255, 69, 0, 0.8)');
+                        gradient.addColorStop(1, 'rgba(255, 0, 0, 0)');
+                        ctx.fillStyle = gradient;
+                        ctx.beginPath();
+                        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                    break;
+            }
+        }
+
+        // --- Drawing Functions ---
+        function drawPencil() {
+            ctx.drawImage(pencilImage, pencil.x, pencil.y, pencil.width, pencil.height);
+        }
+
+        function drawTurboEffect() {
+            if (!isFlapping) return;
+            
+            ctx.save();
+            
+            for (let i = 0; i < 20; i++) {
+                // Randomize position, size, and opacity to create a dynamic fire effect
+                const radius = Math.random() * 5 + 2;
+                const alpha = (20 - i) / 20 * 0.8;
+                const offsetX = -i * (pencil.width / 20) - Math.random() * 5;
+                const offsetY = Math.random() * 10 - 5;
+                
+                // Create fire colors
+                let color;
+                if (i < 5) {
+                    color = `rgba(255, 220, 0, ${alpha})`; // Yellow
+                } else if (i < 15) {
+                    color = `rgba(255, 140, 0, ${alpha})`; // Orange
+                } else {
+                    color = `rgba(255, 60, 0, ${alpha})`; // Red-Orange
+                }
+                
+                ctx.fillStyle = color;
+                
+                ctx.beginPath();
+                ctx.arc(pencil.x + offsetX, pencil.y + pencil.height / 2 + offsetY, radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        function drawPipes() {
+            pipes.forEach(pipe => {
+                ctx.drawImage(pipeImage, pipe.x, 0, pipe.width, pipe.topHeight);
+                ctx.drawImage(pipeImage, pipe.x, pipe.bottomY, pipe.width, canvas.height - pipe.bottomY);
+            });
+        }
+
+        function drawScore() {
+            if (currentWeather === 'stormy' || currentWeather === 'lavaRain') {
+                ctx.fillStyle = "#fff";
+            } else {
+                ctx.fillStyle = "#333";
+            }
+            ctx.font = "30px 'Courier New', Courier, monospace";
+            ctx.fillText(score, canvas.width / 2, 50);
+        }
+
+        // --- Game Logic ---
+        function createPipe() {
+            const minHeight = 50;
+            const maxHeight = canvas.height - PIPE_GAP - minHeight;
+            const topPipeHeight = Math.random() * (maxHeight - minHeight) + minHeight;
+            
+            return {
+                x: canvas.width,
+                topHeight: topPipeHeight,
+                bottomY: topPipeHeight + PIPE_GAP,
+                width: PIPE_WIDTH
+            };
+        }
+
+        function update() {
+            if (gameOver) {
+                return;
+            }
+
+            drawWeather();
+            drawPipes();
+            drawTurboEffect();
+            drawPencil();
+
+            pencil.dy += GRAVITY;
+            pencil.y += pencil.dy;
+
+            if (pencil.y + pencil.height > canvas.height || pencil.y < 0) {
+                endGame();
+            }
+
+            pipes.forEach(pipe => {
+                pipe.x -= GAME_SPEED;
+            });
+
+            if (pipes.length > 0 && pipes[0].x < canvas.width / 2 - PIPE_WIDTH && pipes.length < 2) {
+                pipes.push(createPipe());
+            }
+            if (pipes.length > 0 && pipes[0].x < -PIPE_WIDTH) {
+                pipes.shift();
+            }
+
+            if (pipes.length > 0) {
+                const pipe = pipes[0];
+                const pipeTopHeight = pipe.topHeight;
+                const pipeBottomY = pipe.bottomY;
+
+                if (pencil.x + pencil.width > pipe.x && pencil.x < pipe.x + pipe.width) {
+                    if (pencil.y < pipeTopHeight || pencil.y + pencil.height > pipeBottomY) {
+                        endGame();
+                    }
+                }
+
+                if (pencil.x > pipe.x + pipe.width && !pipe.scored) {
+                    score++;
+                    pipe.scored = true;
+                }
+            }
+            
+            updateWeatherParticles();
+            drawScore();
+
+            requestAnimationFrame(update);
+        }
+
+        function flap() {
+            if (!gameOver) {
+                pencil.dy = JUMP_FORCE;
+                // Start turbo animation
+                isFlapping = true;
+                clearTimeout(flappingTimer);
+                flappingTimer = setTimeout(() => {
+                    isFlapping = false;
+                }, FLAP_DURATION);
+            }
+        }
+
+        function endGame() {
+            gameOver = true;
+            finalScoreText.textContent = `Score: ${score}`;
+            gameOverOverlay.style.display = 'flex';
+            clearTimeout(weatherTimerId);
+        }
+
+        function restartGame() {
+            init();
+            update();
+        }
+
+        function backToStartScreen() {
+            gameContainer.style.display = 'none';
+            gameOverOverlay.style.display = 'none';
+            startScreen.style.display = 'flex';
+            init();
+        }
+
+        // --- Event Listeners ---
+        window.addEventListener("keydown", e => {
+            if (e.code === "Space") {
+                flap();
+            }
+        });
+        canvas.addEventListener("click", flap);
+        canvas.addEventListener("touchstart", e => {
+            e.preventDefault();
+            flap();
+        }, { passive: false });
+
+        // Start the app by loading images first
+        window.onload = loadImages;
+    </script>
+</body>
+</html>
